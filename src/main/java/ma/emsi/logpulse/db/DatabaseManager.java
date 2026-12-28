@@ -67,7 +67,7 @@ public class DatabaseManager {
     // 3. Insertion massive des logs via JDBC Batch Processing
     public void insertLogsBatch(List<LogEntry> logs) throws SQLException {
         String sql = "INSERT INTO server_logs (server_id, ip_address, endpoint, status_code, response_time_ms) VALUES (?, ?, ?, ?, ?)";
-        connection.setAutoCommit(false); // Début de transaction
+        connection.setAutoCommit(false);
 
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             for (LogEntry log : logs) {
@@ -79,7 +79,7 @@ public class DatabaseManager {
                 ps.addBatch();
             }
             ps.executeBatch();
-            connection.commit(); // Validation de la transaction
+            connection.commit();
             System.out.println(logs.size() + " logs insérés en base de données (Batch Insert).");
         } catch (SQLException e) {
             connection.rollback();
@@ -126,7 +126,7 @@ public class DatabaseManager {
             }
         }
 
-        if (ruleId == -1) return; // Règle introuvable
+        if (ruleId == -1) return;
 
         String insertAlertSql = "INSERT INTO security_alerts (log_id, rule_id, alert_message) VALUES (?, ?, ?)";
         try (PreparedStatement psAlert = connection.prepareStatement(insertAlertSql)) {
@@ -146,7 +146,20 @@ public class DatabaseManager {
             ps.setInt(3, alertsCount);
             ps.setDouble(4, avgResponseTime);
             ps.executeUpdate();
-            System.out.println("Rapport d'audit sauvegardé dans la table audit_reports.");
+            System.out.println("Rapport d'audit sauvegardé dans la table audit_reports (server_id=" + serverId + ").");
+        }
+    }
+
+    // 7. Nettoyer les tables et réinitialiser les IDs avant une nouvelle simulation de 1000 logs
+    public void resetLogsAndAlerts() throws SQLException {
+        try (Statement stmt = connection.createStatement()) {
+            stmt.executeUpdate("DELETE FROM security_alerts");
+            stmt.executeUpdate("DELETE FROM audit_reports");
+            stmt.executeUpdate("DELETE FROM server_logs");
+            stmt.executeUpdate("ALTER TABLE security_alerts AUTO_INCREMENT = 1");
+            stmt.executeUpdate("ALTER TABLE audit_reports AUTO_INCREMENT = 1");
+            stmt.executeUpdate("ALTER TABLE server_logs AUTO_INCREMENT = 1");
+            System.out.println("Base nettoyée : prête pour une nouvelle simulation de 1 000 logs.");
         }
     }
 

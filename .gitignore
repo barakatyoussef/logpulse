@@ -39,4 +39,5 @@ build/
 .DS_Store
 
 *.log
+*.dat
 dashboard.html

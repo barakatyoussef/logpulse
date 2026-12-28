@@ -1,12 +1,17 @@
 package ma.emsi.logpulse.security;
 
+import ma.emsi.logpulse.db.DatabaseManager;
+import ma.emsi.logpulse.io.LogFileManager;
 import ma.emsi.logpulse.model.LogEntry;
 
-import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
- * Point d'entrée de démonstration de l'analyseur de journaux de sécurité.
+ * Point d'entrée complet reliant I/O, JDBC MySQL, Analyse Multi-Threads et Export HTML.
  */
 public final class MainApp {
     private static final Object CONSOLE_LOCK = new Object();
@@ -14,43 +19,139 @@ public final class MainApp {
     private MainApp() {
     }
 
-    public static void main(String[] args) throws InterruptedException {
-        List<LogEntry> logs = createTestLogs();
-        LogAnalyzer analyzer = new LogAnalyzer();
+    public static void main(String[] args) throws Exception {
+        Map<String, String> serverFiles = Map.of(
+                "Auth-Service", "auth-service.log",
+                "Payment-API", "payment-api.log",
+                "Web-Gateway", "web-gateway.log"
+        );
 
-        LogAnalyzer.AnalysisResult fullAudit = analyzer.analyze(logs);
-        analyzer.printReport("Audit global", fullAudit);
+        // Total = 1 000 logs générés aléatoirement à chaque exécution
+        Map<String, Integer> lineCounts = Map.of(
+                "Auth-Service", 400,
+                "Payment-API", 350,
+                "Web-Gateway", 250
+        );
 
-        List<LogEntry> serverOneLogs = logs.stream()
-                .filter(log -> log.getServerId() == 1)
-                .toList();
-        List<LogEntry> serverTwoLogs = logs.stream()
-                .filter(log -> log.getServerId() == 2)
-                .toList();
-        List<LogEntry> errorLogs = logs.stream()
-                .filter(log -> log.getStatusCode() >= 400)
-                .toList();
+        // 1. Génération parallèle des 1 000 logs (I/O Texte + Threads)
+        System.out.println("=== Étape 1 : Génération parallèle de 1 000 logs ===");
+        LogFileManager.generateLogsParallel(serverFiles, lineCounts);
 
-        Thread[] analysisThreads = {
-                createAnalysisThread("analyse-serveur-1", serverOneLogs, analyzer),
-                createAnalysisThread("analyse-serveur-2", serverTwoLogs, analyzer),
-                createAnalysisThread("analyse-erreurs-http", errorLogs, analyzer)
-        };
+        DatabaseManager db = new DatabaseManager();
+        try {
+            // Nettoyage des anciennes données pour garder exactement 1 000 logs frais en base
+            db.resetLogsAndAlerts();
 
-        for (Thread thread : analysisThreads) {
-            thread.start();
+            // 2. Lecture NIO (Files.lines) + Insertion Batch dans MySQL
+            System.out.println("\n=== Étape 2 : Ingestion NIO & Batch Insert MySQL ===");
+            int authServerId = db.getOrCreateServer("Auth-Service", "192.168.1.100", "PRODUCTION");
+            int paymentServerId = db.getOrCreateServer("Payment-API", "192.168.1.101", "PRODUCTION");
+            int gatewayServerId = db.getOrCreateServer("Web-Gateway", "192.168.1.102", "STAGING");
+
+            db.insertLogsBatch(LogFileManager.loadLogsFromFile("auth-service.log", authServerId));
+            db.insertLogsBatch(LogFileManager.loadLogsFromFile("payment-api.log", paymentServerId));
+            db.insertLogsBatch(LogFileManager.loadLogsFromFile("web-gateway.log", gatewayServerId));
+
+            // 3. Chargement depuis MySQL (récupération des vrais IDs générés en base)
+            List<LogEntry> authLogs = db.loadLogsByServer(authServerId);
+            List<LogEntry> paymentLogs = db.loadLogsByServer(paymentServerId);
+            List<LogEntry> gatewayLogs = db.loadLogsByServer(gatewayServerId);
+
+            List<LogEntry> allLogs = new ArrayList<>();
+            allLogs.addAll(authLogs);
+            allLogs.addAll(paymentLogs);
+            allLogs.addAll(gatewayLogs);
+
+            // 4. Analyse globale + Multi-Threads avec le moteur LogAnalyzer
+            LogAnalyzer analyzer = new LogAnalyzer();
+            LogAnalyzer.AnalysisResult fullAudit = analyzer.analyze(allLogs);
+            analyzer.printReport("Audit global (1 000 logs MySQL)", fullAudit);
+
+            List<LogEntry> errorLogs = allLogs.stream()
+                    .filter(log -> log.getStatusCode() >= 400)
+                    .toList();
+
+            Thread[] analysisThreads = {
+                    createAnalysisThread("analyse-auth-service", authLogs, analyzer),
+                    createAnalysisThread("analyse-payment-api", paymentLogs, analyzer),
+                    createAnalysisThread("analyse-erreurs-http", errorLogs, analyzer)
+            };
+
+            for (Thread thread : analysisThreads) {
+                thread.start();
+            }
+            for (Thread thread : analysisThreads) {
+                thread.join();
+            }
+
+            // 5. Persistance des alertes (security_alerts) et rapports (audit_reports) dans MySQL
+            System.out.println("\n=== Étape 3 : Sauvegarde des alertes et rapports d'audit en BD ===");
+            for (LogEntry suspect : fullAudit.suspiciousEvents()) {
+                String ruleCode = switch (suspect.getStatusCode()) {
+                    case 401 -> "BRUTE_FORCE";
+                    case 403 -> "ADMIN_PROBE";
+                    default -> "SLOW_RESPONSE";
+                };
+                String msg = String.format("IP %s -> %s (HTTP %d | %dms)",
+                        suspect.getIp(), suspect.getEndpoint(), suspect.getStatusCode(), suspect.getResponseTimeMs());
+                db.saveSecurityAlert(suspect.getId(), ruleCode, msg);
+            }
+
+            saveServerReport(db, analyzer, authServerId, authLogs);
+            saveServerReport(db, analyzer, paymentServerId, paymentLogs);
+            saveServerReport(db, analyzer, gatewayServerId, gatewayLogs);
+
+            // 6. Snapshot binaire (Serializable) + Export Dashboard HTML (Chart.js)
+            System.out.println("\n=== Étape 4 : Snapshot Binaire & Dashboard HTML ===");
+            String snapshotSummary = String.format("Audit LogPulse | Total=%d | Suspects=%d | Latence Moy=%.2f ms",
+                    fullAudit.analyzedLogs().size(),
+                    fullAudit.suspiciousEvents().size(),
+                    fullAudit.responseTimeStats().getAverage());
+            LogFileManager.saveSnapshot(snapshotSummary, "audit-snapshot.dat");
+            System.out.println("Snapshot relu : " + LogFileManager.readSnapshot("audit-snapshot.dat"));
+
+            Map<Integer, Long> statusCounts = allLogs.stream()
+                    .collect(Collectors.groupingBy(LogEntry::getStatusCode, Collectors.counting()));
+
+            Map<String, Long> topIps = allLogs.stream()
+                    .collect(Collectors.groupingBy(LogEntry::getIp, Collectors.counting()))
+                    .entrySet().stream()
+                    .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
+                    .limit(5)
+                    .collect(Collectors.toMap(
+                            Map.Entry::getKey,
+                            Map.Entry::getValue,
+                            (a, b) -> a,
+                            LinkedHashMap::new
+                    ));
+
+            LogFileManager.exportHtmlDashboard(
+                    "Cluster Global (Auth + Payment + Gateway)",
+                    allLogs.size(),
+                    fullAudit.responseTimeStats().getAverage(),
+                    statusCounts,
+                    topIps,
+                    fullAudit.suspiciousEvents(),
+                    "dashboard.html"
+            );
+
+        } finally {
+            db.close();
         }
-        for (Thread thread : analysisThreads) {
-            thread.join();
-        }
+    }
 
-        System.out.println();
-        System.out.println("=== Résumé final de l'audit de sécurité ===");
-        System.out.printf("Journaux analysés : %d%n", fullAudit.analyzedLogs().size());
-        System.out.printf("Événements suspects : %d%n", fullAudit.suspiciousEvents().size());
-        System.out.printf("Anomalies de latence : %d%n", fullAudit.anomalies().size());
-        System.out.printf("Alertes émises : %d%n", fullAudit.alerts().size());
-        System.out.println("Toutes les analyses parallèles sont terminées.");
+    private static void saveServerReport(
+            DatabaseManager db,
+            LogAnalyzer analyzer,
+            int serverId,
+            List<LogEntry> logs) throws Exception {
+        LogAnalyzer.AnalysisResult res = analyzer.analyze(logs);
+        db.saveAuditReport(
+                serverId,
+                logs.size(),
+                res.suspiciousEvents().size(),
+                res.responseTimeStats().getAverage()
+        );
     }
 
     private static Thread createAnalysisThread(
@@ -75,39 +176,5 @@ public final class MainApp {
             }
         };
         return new Thread(task, threadName);
-    }
-
-    private static List<LogEntry> createTestLogs() {
-        return List.of(
-                log(1, 1, "10.0.0.10", "/api/login", 200, 120, 9, 0),
-                log(2, 1, "10.0.0.23", "/api/login", 401, 95, 9, 1),
-                log(3, 1, "10.0.0.23", "/api/login", 401, 110, 9, 2),
-                log(4, 1, "10.0.0.23", "/admin", 403, 130, 9, 3),
-                log(5, 2, "203.0.113.45", "/admin", 403, 90, 9, 4),
-                log(6, 2, "10.0.0.12", "/api/orders", 200, 240, 9, 5),
-                log(7, 2, "10.0.0.17", "/api/reports", 500, 3_200, 9, 6),
-                log(8, 2, "10.0.0.18", "/api/search", 200, 2_100, 9, 7),
-                log(9, 1, "10.0.0.19", "/api/login", 200, 180, 9, 8),
-                log(10, 1, "10.0.0.10", "/api/orders", 200, 460, 9, 9));
-    }
-
-    private static LogEntry log(
-            int id,
-            int serverId,
-            String ip,
-            String endpoint,
-            int statusCode,
-            long responseTimeMs,
-            int hour,
-            int minute) {
-        return LogEntry.builder()
-                .id(id)
-                .serverId(serverId)
-                .ip(ip)
-                .endpoint(endpoint)
-                .statusCode(statusCode)
-                .responseTimeMs(responseTimeMs)
-                .loggedAt(LocalDateTime.of(2026, 12, 23, hour, minute))
-                .build();
     }
 }
