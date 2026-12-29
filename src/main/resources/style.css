@@ -1,0 +1,202 @@
+.root {
+    -fx-font-family: "Segoe UI", "Inter", sans-serif;
+    -fx-background-color: #F7F5F2;
+    -fx-text-fill: #352A40;
+}
+
+/* Header */
+.top-header {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: rgba(53, 42, 64, 0.12);
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 14 26 14 26;
+}
+
+.app-title {
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #352A40;
+}
+
+.badge-pill {
+    -fx-background-color: #D7E4DC;
+    -fx-text-fill: #352A40;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-padding: 4 10 4 10;
+    -fx-background-radius: 20;
+}
+
+.primary-btn {
+    -fx-background-color: #352A40;
+    -fx-text-fill: #F7F5F2;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 10 18 10 18;
+    -fx-background-radius: 10;
+    -fx-cursor: hand;
+}
+
+.primary-btn:hover {
+    -fx-background-color: #4A3B59;
+}
+
+.primary-btn:disabled {
+    -fx-opacity: 0.6;
+}
+
+/* Cartes KPI & Conteneurs */
+.card {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 14;
+    -fx-border-color: rgba(53, 42, 64, 0.12);
+    -fx-border-radius: 14;
+    -fx-border-width: 1;
+    -fx-padding: 18;
+    -fx-effect: dropshadow(gaussian, rgba(53, 42, 64, 0.05), 10, 0, 0, 3);
+}
+
+.kpi-title {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #6B5E7A;
+}
+
+.kpi-value {
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #352A40;
+}
+
+.kpi-value-orange {
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #EF8354;
+}
+
+.kpi-value-mauve {
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #8B7AA8;
+}
+
+.kpi-sub {
+    -fx-font-size: 11px;
+    -fx-text-fill: #6B5E7A;
+}
+
+.section-title {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #352A40;
+}
+
+/* Couleurs PieChart */
+.default-color0.chart-pie { -fx-pie-color: #352A40; }
+.default-color1.chart-pie { -fx-pie-color: #EF8354; }
+.default-color2.chart-pie { -fx-pie-color: #8B7AA8; }
+.default-color3.chart-pie { -fx-pie-color: #6B9080; }
+.default-color4.chart-pie { -fx-pie-color: #A3B8AE; }
+
+.chart-pie-label {
+    -fx-fill: #352A40;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.chart-legend {
+    -fx-background-color: transparent;
+}
+
+/* Inputs & ComboBox */
+.search-field {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: rgba(53, 42, 64, 0.22);
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 8 12 8 12;
+    -fx-font-size: 12px;
+    -fx-text-fill: #352A40;
+}
+
+.search-field:focused {
+    -fx-border-color: #352A40;
+}
+
+.combo-box {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: rgba(53, 42, 64, 0.22);
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+/* TableView */
+.table-view {
+    -fx-background-color: transparent;
+    -fx-border-color: rgba(53, 42, 64, 0.12);
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: #352A40;
+    -fx-background-radius: 10 10 0 0;
+}
+
+.table-view .column-header, .table-view .filler {
+    -fx-background-color: transparent;
+    -fx-size: 38px;
+}
+
+.table-view .column-header .label {
+    -fx-text-fill: #F7F5F2;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.table-row-cell {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: rgba(53, 42, 64, 0.06);
+    -fx-border-width: 0 0 1 0;
+    -fx-cell-size: 38px;
+}
+
+.table-row-cell:odd {
+    -fx-background-color: #FAF9F7;
+}
+
+.table-row-cell:hover {
+    -fx-background-color: rgba(215, 228, 220, 0.35);
+}
+
+.table-row-cell:selected {
+    -fx-background-color: rgba(139, 122, 168, 0.22);
+    -fx-text-fill: #352A40;
+}
+
+/* Pagination */
+.pagination .pagination-control .button {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: rgba(53, 42, 64, 0.2);
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-text-fill: #352A40;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.pagination .pagination-control .toggle-button {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: rgba(53, 42, 64, 0.2);
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-text-fill: #352A40;
+    -fx-font-weight: bold;
+}
+
+.pagination .pagination-control .toggle-button:selected {
+    -fx-background-color: #352A40;
+    -fx-text-fill: #FFFFFF;
+}
